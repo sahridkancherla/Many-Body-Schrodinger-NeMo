@@ -25,6 +25,7 @@ class BoxWavefunction(torch.nn.Module):
 
 class FNOBox(torch.nn.Module):
     """An unnormalised psi on a whole grid, zero at the edges of the box."""
+    pointwise = False # psi at one point depends on every x, so no autodiff
     def __init__(self, half_width=6.0):
         super().__init__()
         self.half_width = half_width
@@ -54,8 +55,13 @@ def make_grid(half_width, n_points, device="cpu"):
     return x.unsqueeze(1).requires_grad_(True)
 
 
-def normalised_state(model, x, potential):
+def normalised_state(model, x, potential, grad_method="autodiff"):
     """Return psi (normalised) and its energy on the evenly spaced points x."""
+    if grad_method == "autodiff" and not getattr(model, "pointwise", True):
+        raise ValueError(
+            f"{type(model).__name__} mixes grid points, so autodiff gives the wrong "
+            "dpsi/dx. Use grad_method='finite_difference'."
+        )
     dx = (x[1] - x[0]).detach()
 
     # The norm uses every point, so without detach() the derivative d/dx below
@@ -63,6 +69,13 @@ def normalised_state(model, x, potential):
     norm = torch.sqrt((model(x.detach()) ** 2).sum() * dx)
     psi = model(x) / norm
 
-    dpsi = torch.autograd.grad(psi.sum(), x, create_graph=True)[0]
-    energy = (0.5 * dpsi**2 + potential(x) * psi**2).sum() * dx
-    return psi, energy
+    if grad_method == "autodiff":
+        dpsi = torch.autograd.grad(psi.sum(), x, create_graph=True)[0]
+    elif grad_method == "finite_difference":
+        dpsi = (psi[1:] - psi[:-1]) / dx  # slopes between points: one fewer value
+    else:
+        raise ValueError(f"Unknown grad_method: {grad_method!r}")
+
+    kinetic = (0.5 * dpsi**2).sum() * dx
+    potential_energy = (potential(x) * psi**2).sum() * dx
+    return psi, kinetic + potential_energy

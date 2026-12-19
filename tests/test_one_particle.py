@@ -8,7 +8,7 @@ import torch
 
 from quantum1d import finite_difference, potentials
 from quantum1d.training import train_ground_state
-from quantum1d.wavefunction import BoxWavefunction, make_grid, normalised_state
+from quantum1d.wavefunction import BoxWavefunction, FNOBox, make_grid, normalised_state
 
 
 def test_finite_difference_energies():
@@ -53,3 +53,20 @@ def test_short_training_finds_ground_state():
     train_ground_state(model, potentials.harmonic, n_steps=500, verbose=False)
     _, energy = normalised_state(model, make_grid(6.0, 1001), potentials.harmonic)
     assert energy.item() == pytest.approx(0.5, abs=0.01)
+
+@pytest.mark.parametrize("model_class", [BoxWavefunction, FNOBox])
+def test_finite_difference_training(model_class):
+    torch.manual_seed(0)
+    model = model_class()
+    method = "finite_difference"
+    train_ground_state(
+        model, potentials.harmonic, n_steps=500, grad_method=method, verbose=False
+    )
+    _, energy = normalised_state(model, make_grid(6.0, 256), potentials.harmonic, method)
+    _, reference, _ = finite_difference.solve(potentials.harmonic, n_points=256)
+    assert energy.item() == pytest.approx(reference[0], abs=0.01)
+
+
+def test_fno_rejects_autodiff():
+    with pytest.raises(ValueError, match="mixes grid points"):
+        normalised_state(FNOBox(), make_grid(6.0, 256), potentials.harmonic, "autodiff")

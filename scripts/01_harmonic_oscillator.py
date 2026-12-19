@@ -29,7 +29,14 @@ POTENTIAL = potentials.harmonic  # try potentials.double_well
 HALF_WIDTH = 6.0  # the box runs from -6 to 6; psi is practically zero at the edges
 N_STEPS = 4000
 DEVICE = "cpu"  # faster than the GPU for a network this small
-OUTPUT = Path(__file__).resolve().parents[1] / "results" / "01_harmonic_oscillator.png"
+N_POINTS = 256
+MODEL = FNOBox  # or BoxWavefunction
+GRAD_METHOD = "finite_difference"  # or "autodiff" (BoxWavefunction only)
+OUTPUT = (
+    Path(__file__).resolve().parents[1]
+    / "results"
+    / f"01_{MODEL.__name__}_{GRAD_METHOD}.png"
+)
 
 
 def main():
@@ -37,18 +44,18 @@ def main():
 
     print(f"Potential: {POTENTIAL.__name__}")
     print("Part 1: finite differences")
-    x, energies, states = finite_difference.solve(POTENTIAL, HALF_WIDTH)
+    x, energies, states = finite_difference.solve(POTENTIAL, HALF_WIDTH, n_points=N_POINTS)
     print("  lowest energies:", np.round(energies, 5))
 
     print("Part 2: neural network")
-    model = BoxWavefunction(HALF_WIDTH).to(DEVICE)
-    history = train_ground_state(model, POTENTIAL, n_steps=N_STEPS)
-
-    # Judge the network on a finer grid than it trained on. If it had cheated by
-    # misbehaving between its training points, it would show up here.
-    psi, energy = normalised_state(
-        model, make_grid(HALF_WIDTH, len(x), DEVICE), POTENTIAL
+    model = MODEL(HALF_WIDTH).to(DEVICE)
+    history = train_ground_state(
+        model, POTENTIAL, n_points=N_POINTS, n_steps=N_STEPS, grad_method=GRAD_METHOD
     )
+    psi, energy = normalised_state(
+        model, make_grid(HALF_WIDTH, len(x), DEVICE), POTENTIAL, GRAD_METHOD
+    )
+
     psi_nn, e_nn = psi.detach().cpu().numpy()[:, 0], energy.item()
     psi_fd, e_fd = states[:, 0], energies[0]
 
