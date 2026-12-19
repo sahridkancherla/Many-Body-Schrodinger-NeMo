@@ -13,8 +13,10 @@ beyond a few. The network does not need a full grid, so it can grow further.
 
 Run from the project folder:
     uv run python scripts/01_harmonic_oscillator.py
+    uv run python scripts/01_harmonic_oscillator.py --model box --grad-method autodiff
 """
 
+import argparse
 from pathlib import Path
 
 import numpy as np
@@ -30,16 +32,35 @@ HALF_WIDTH = 6.0  # the box runs from -6 to 6; psi is practically zero at the ed
 N_STEPS = 4000
 DEVICE = "cpu"  # faster than the GPU for a network this small
 N_POINTS = 256
-MODEL = FNOBox  # or BoxWavefunction
-GRAD_METHOD = "finite_difference"  # or "autodiff" (BoxWavefunction only)
-OUTPUT = (
-    Path(__file__).resolve().parents[1]
-    / "results"
-    / f"01_{MODEL.__name__}_{GRAD_METHOD}.png"
-)
+RESULTS = Path(__file__).resolve().parents[1] / "results"
+MODELS = {"box": BoxWavefunction, "fno": FNOBox}  # names for --model
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Find the ground state of one particle in a 1D trap.",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    parser.add_argument(
+        "--model", choices=MODELS, default="fno", help="network that represents psi"
+    )
+    parser.add_argument(
+        "--grad-method",
+        choices=["finite_difference", "autodiff"],
+        default="finite_difference",
+        help="how to calculate derivatives; autodiff only works with --model box",
+    )
+    args = parser.parse_args()
+    if args.model == "fno" and args.grad_method == "autodiff":
+        parser.error("--model fno needs --grad-method finite_difference")
+    return args
 
 
 def main():
+    args = parse_args()
+    model_class, grad_method = MODELS[args.model], args.grad_method
+    output = RESULTS / f"01_{model_class.__name__}_{grad_method}.png"
+
     torch.manual_seed(0)  # same random start every run
 
     print(f"Potential: {POTENTIAL.__name__}")
@@ -47,13 +68,13 @@ def main():
     x, energies, states = finite_difference.solve(POTENTIAL, HALF_WIDTH, n_points=N_POINTS)
     print("  lowest energies:", np.round(energies, 5))
 
-    print("Part 2: neural network")
-    model = MODEL(HALF_WIDTH).to(DEVICE)
+    print(f"Part 2: neural network ({model_class.__name__}, {grad_method})")
+    model = model_class(HALF_WIDTH).to(DEVICE)
     history = train_ground_state(
-        model, POTENTIAL, n_points=N_POINTS, n_steps=N_STEPS, grad_method=GRAD_METHOD
+        model, POTENTIAL, n_points=N_POINTS, n_steps=N_STEPS, grad_method=grad_method
     )
     psi, energy = normalised_state(
-        model, make_grid(HALF_WIDTH, len(x), DEVICE), POTENTIAL, GRAD_METHOD
+        model, make_grid(HALF_WIDTH, len(x), DEVICE), POTENTIAL, grad_method
     )
 
     psi_nn, e_nn = psi.detach().cpu().numpy()[:, 0], energy.item()
@@ -71,11 +92,11 @@ def main():
     if e_nn < e_fd - 1e-3:
         print("  WARNING: energy is below the true minimum, so something is wrong.")
 
-    OUTPUT.parent.mkdir(exist_ok=True)
+    output.parent.mkdir(exist_ok=True)
     plotting.compare_ground_state(x, psi_fd, psi_nn, history, e_fd).savefig(
-        OUTPUT, dpi=150
+        output, dpi=150
     )
-    print(f"  plot saved to {OUTPUT}")
+    print(f"  plot saved to {output}")
 
 
 if __name__ == "__main__":
