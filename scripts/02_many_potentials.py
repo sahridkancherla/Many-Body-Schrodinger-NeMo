@@ -84,6 +84,8 @@ def main():
     evaluate(model, V_train, psi_train, E_train)
     print("Unseen potentials")
     evaluate(model, V_test, psi_test, E_test)
+    print("Baseline: the average training psi for every unseen potential")
+    evaluate(lambda V: psi_train.mean(0).expand_as(V), V_test, psi_test, E_test)
 
     (ROOT / "results").mkdir(exist_ok=True)
     model.save(str(ROOT / "results" / "ground_state_fno.mdlus"))
