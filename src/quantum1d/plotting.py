@@ -51,3 +51,23 @@ def compare_ground_state(x, psi_reference, psi_network, history, reference_energ
     for ax in (left, middle, right):
         _style(ax)
     return fig
+
+
+def compare_wavefunctions(x, cases):
+    """One panel per case. Each case is (title, psi_reference, psi_network)."""
+    fig = Figure(figsize=(4.3 * len(cases), 3.8), layout="constrained")
+    axes = fig.subplots(1, len(cases), sharey=True, squeeze=False)[0]
+    every = max(1, len(x) // 40)
+    for ax, (title, psi_reference, psi_network) in zip(axes, cases):
+        ax.plot(x, psi_reference, color=MUTED, lw=2, label="Finite differences")
+        ax.plot(
+            x[::every], psi_network[::every], "o", color=BLUE, ms=6, mec="white", mew=1,
+            label="FNO",
+        )
+        ax.set(title=title, xlabel="x")
+        _style(ax)
+    top = max(np.max(reference) for _, reference, _ in cases)
+    axes[0].set_ylim(top=1.35 * top)  # leave room for the legend
+    axes[0].set_ylabel("ψ(x)")
+    axes[0].legend(frameon=False, loc="upper left", labelcolor=INK)
+    return fig
