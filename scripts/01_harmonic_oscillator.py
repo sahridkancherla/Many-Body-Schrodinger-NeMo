@@ -1,0 +1,75 @@
+"""
+One particle in a 1D trap, solved with finite differences and a neural network.
+
+We want the lowest energy E in the Schrodinger equation
+
+    -1/2 psi''(x) + V(x) psi(x) = E psi(x)
+
+For the harmonic trap, V(x) = x^2 / 2, the exact answer is E = 0.5.
+
+Finite differences are the better method for one particle. But a grid with 1000
+points per particle needs 1000^N points for N particles, which is hopeless
+beyond a few. The network does not need a full grid, so it can grow further.
+
+Run from the project folder:
+    uv run python scripts/01_harmonic_oscillator.py
+"""
+
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from quantum1d import finite_difference, plotting, potentials
+from quantum1d.training import train_ground_state
+from quantum1d.wavefunction import BoxWavefunction, make_grid, normalised_state
+
+# ---------------------------------------------------------------- settings
+POTENTIAL = potentials.harmonic  # try potentials.double_well
+HALF_WIDTH = 6.0  # the box runs from -6 to 6; psi is practically zero at the edges
+N_STEPS = 4000
+DEVICE = "cpu"  # faster than the GPU for a network this small
+OUTPUT = Path(__file__).resolve().parents[1] / "results" / "01_harmonic_oscillator.png"
+
+
+def main():
+    torch.manual_seed(0)  # same random start every run
+
+    print(f"Potential: {POTENTIAL.__name__}")
+    print("Part 1: finite differences")
+    x, energies, states = finite_difference.solve(POTENTIAL, HALF_WIDTH)
+    print("  lowest energies:", np.round(energies, 5))
+
+    print("Part 2: neural network")
+    model = BoxWavefunction(HALF_WIDTH).to(DEVICE)
+    history = train_ground_state(model, POTENTIAL, n_steps=N_STEPS)
+
+    # Judge the network on a finer grid than it trained on. If it had cheated by
+    # misbehaving between its training points, it would show up here.
+    psi, energy = normalised_state(
+        model, make_grid(HALF_WIDTH, len(x), DEVICE), POTENTIAL
+    )
+    psi_nn, e_nn = psi.detach().cpu().numpy()[:, 0], energy.item()
+    psi_fd, e_fd = states[:, 0], energies[0]
+
+    # psi and -psi are the same physical state, so make both signs positive.
+    psi_fd = psi_fd * np.sign(psi_fd.sum())
+    psi_nn = psi_nn * np.sign(psi_nn.sum())
+    overlap = (psi_fd * psi_nn).sum() * (x[1] - x[0])
+
+    print("Result")
+    print(f"  finite differences   E = {e_fd:.6f}")
+    print(f"  neural network       E = {e_nn:.6f}")
+    print(f"  overlap of the two wavefunctions = {overlap:.6f} (1 is perfect)")
+    if e_nn < e_fd - 1e-3:
+        print("  WARNING: energy is below the true minimum, so something is wrong.")
+
+    OUTPUT.parent.mkdir(exist_ok=True)
+    plotting.compare_ground_state(x, psi_fd, psi_nn, history, e_fd).savefig(
+        OUTPUT, dpi=150
+    )
+    print(f"  plot saved to {OUTPUT}")
+
+
+if __name__ == "__main__":
+    main()
