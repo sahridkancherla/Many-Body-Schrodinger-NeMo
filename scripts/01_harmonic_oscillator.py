@@ -1,16 +1,4 @@
 """
-One particle in a 1D trap, solved with finite differences and a neural network.
-
-We want the lowest energy E in the Schrodinger equation
-
-    -1/2 psi''(x) + V(x) psi(x) = E psi(x)
-
-For the harmonic trap, V(x) = x^2 / 2, the exact answer is E = 0.5.
-
-Finite differences are the better method for one particle. But a grid with 1000
-points per particle needs 1000^N points for N particles, which is hopeless
-beyond a few. The network does not need a full grid, so it can grow further.
-
 Run from the project folder:
     uv run python scripts/01_harmonic_oscillator.py
     uv run python scripts/01_harmonic_oscillator.py --model box --grad-method autodiff
@@ -26,7 +14,7 @@ from quantum1d import finite_difference, plotting, potentials
 from quantum1d.training import train_ground_state
 from quantum1d.wavefunction import BoxWavefunction, make_grid, normalised_state, FNOBox
 
-# ---------------------------------------------------------------- settings
+# settings
 POTENTIAL = potentials.harmonic  # try potentials.double_well
 HALF_WIDTH = 6.0  # the box runs from -6 to 6; psi is practically zero at the edges
 N_STEPS = 4000
