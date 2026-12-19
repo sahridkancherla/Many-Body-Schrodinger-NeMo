@@ -2,6 +2,7 @@
 
 import torch
 from physicsnemo.models.mlp import FullyConnected
+from physicsnemo.models.fno import FNO
 
 
 class BoxWavefunction(torch.nn.Module):
@@ -21,6 +22,30 @@ class BoxWavefunction(torch.nn.Module):
     def forward(self, x):
         scaled = x / self.half_width
         return self.net(scaled) * (1 - scaled**2)
+
+class FNOBox(torch.nn.Module):
+    """An unnormalised psi on a whole grid, zero at the edges of the box."""
+    def __init__(self, half_width=6.0):
+        super().__init__()
+        self.half_width = half_width
+        self.net = FNO(
+            in_channels=1,
+            out_channels=1,
+            dimension=1,
+            latent_channels=12,
+            num_fno_layers=3,
+            num_fno_modes=8,
+            padding=8,
+            decoder_layers=1,
+            decoder_layer_size=32,
+            activation_fn="tanh",
+            coord_features=False, # because x is already the input
+        )
+
+    def forward(self, x):
+        scaled = x  / self.half_width
+        field = scaled.T.unsqueeze(0) # (N, 1) -> (1, 1, N) as required for FNO
+        return self.net(field)[0].T * (1 - scaled**2)
 
 
 def make_grid(half_width, n_points, device="cpu"):

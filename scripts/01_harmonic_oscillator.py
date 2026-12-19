@@ -22,7 +22,7 @@ import torch
 
 from quantum1d import finite_difference, plotting, potentials
 from quantum1d.training import train_ground_state
-from quantum1d.wavefunction import BoxWavefunction, make_grid, normalised_state
+from quantum1d.wavefunction import BoxWavefunction, make_grid, normalised_state, FNOBox
 
 # ---------------------------------------------------------------- settings
 POTENTIAL = potentials.harmonic  # try potentials.double_well
